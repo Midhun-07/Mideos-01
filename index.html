@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mideos OS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            cursor: default;
+        }
+
+        #wallpaper-canvas,
+        #wallpaper-static-gradient,
+        #wallpaper-pattern-1,
+        #wallpaper-pattern-2 {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            transition: opacity 1s ease-in-out;
+            opacity: 0;
+        }
+
+        #wallpaper-static-gradient {
+            background: linear-gradient(135deg, #1f2937, #111827);
+        }
+
+        @keyframes maedols-gradient {
+            0% {
+                background-position: 0% 50%;
+            }
+            50% {
+                background-position: 100% 50%;
+            }
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+
+        #wallpaper-live-gradient {
+            animation: maedols-gradient 10s ease infinite;
+            background: linear-gradient(270deg, #1E3A8A, #065F46, #4C1D95, #083344);
+            background-size: 400% 400%;
+        }
+        
+        #wallpaper-pattern-1 {
+            background-color: #2D3748;
+            background-image: radial-gradient(circle, #4A5568 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        #wallpaper-pattern-2 {
+            background-color: #1a202c;
+            background-image: repeating-linear-gradient(45deg, #2D3748 0, #2D3748 1px, transparent 1px, transparent 10px);
+        }
+
+        .window {
+            position: absolute;
+            border-radius: 0.75rem;
+            background-color: #1f2937;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            display: flex;
+            flex-direction: column;
+            resize: both;
+            overflow: hidden;
+            z-index: 10;
+            transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
+            min-width: 300px;
+        }
+
+        .window-header {
+            cursor: move;
+            flex-shrink: 0;
+        }
+
+        .taskbar {
+            backdrop-filter: blur(10px);
+            background-color: rgba(31, 41, 55, 0.75);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .start-button {
+            transition: all 0.2s ease-in-out;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.2);
+        }
+
+        .start-button:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .desktop-icon {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            transition: background-color 0.2s ease-in-out;
+        }
+
+        .desktop-icon:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .desktop-icon svg {
+            filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+        }
+
+        #desktop-context-menu {
+            display: none;
+        }
+
+        #desktop-context-menu.show {
+            display: block;
+        }
+
+        #analog-clock-canvas {
+            width: 150px;
+            height: 150px;
+        }
+
+        #calculator-grid button {
+            color: black !important;
+        }
+
+        .window-preview {
+            position: absolute;
+            bottom: 60px;
+            background: #2d3748;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            display: none;
+            overflow: hidden;
+            border: 2px solid var(--accent-color, #6366f1);
+            z-index: 50;
+        }
+
+        .window-preview.show {
+            display: block;
+        }
+        
+        #terminal-output {
+            font-family: 'Roboto Mono', monospace;
+            position: relative;
+        }
+    </style>
+</head>
+
+<body class="bg-gray-900 text-gray-100" id="desktop">
+
+    <!-- Wallpapers -->
+    <div id="wallpaper-static-gradient" class="absolute inset-0"></div>
+    <div id="wallpaper-live-gradient" class="absolute inset-0 hidden"></div>
+    <div id="wallpaper-pattern-1" class="absolute inset-0 hidden"></div>
+    <div id="wallpaper-pattern-2" class="absolute inset-0 hidden"></div>
+    <canvas id="wallpaper-canvas" class="absolute inset-0 hidden"></canvas>
+
+    <!-- Desktop Icons -->
+    <div id="desktop-icons-container" class="absolute top-4 left-4 grid grid-cols-1 gap-4"></div>
+
+    <!-- Desktop Gadgets -->
+    <div id="gadgets" class="absolute top-8 right-8 flex flex-col items-end space-y-4">
+        <div id="clock-container" class="bg-gray-800 bg-opacity-50 p-4 rounded-xl shadow-lg cursor-pointer transition-transform transform hover:scale-105" ondblclick="toggleClock()">
+            <canvas id="analog-clock-canvas" class="w-24 h-24"></canvas>
+            <div id="digital-clock" class="text-white text-3xl font-bold p-2 hidden"></div>
+        </div>
+        <div id="calendar-container" class="bg-gray-800 bg-opacity-50 p-4 rounded-xl shadow-lg">
+            <div class="text-white text-lg font-bold">
+                <span id="calendar-month"></span> <span id="calendar-year"></span>
+            </div>
+            <div id="calendar-grid" class="grid grid-cols-7 gap-1 mt-2 text-sm text-center"></div>
+        </div>
+    </div>
+
+    <!-- Context Menu -->
+    <div id="desktop-context-menu" class="absolute bg-gray-800 rounded-lg shadow-lg p-2 text-white z-50 min-w-[200px] border border-gray-700">
+        <ul class="space-y-1">
+            <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer" onclick="refreshDesktop()">Refresh</li>
+            <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer relative group">
+                Screen Resolution
+                <ul class="absolute left-full top-0 ml-2 bg-gray-800 rounded-lg p-2 min-w-[180px] hidden group-hover:block border border-gray-700">
+                    <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer" onclick="setResolution('1920x1080')">1920x1080</li>
+                    <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer" onclick="setResolution('1280x720')">1280x720</li>
+                    <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer" onclick="setResolution('800x600')">800x600</li>
+                </ul>
+            </li>
+            <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer relative group">
+                Wallpaper Settings
+                <ul class="absolute left-full top-0 ml-2 bg-gray-800 rounded-lg p-2 min-w-[180px] hidden group-hover:block border border-gray-700">
+                    <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer" onclick="setWallpaper('live')">Live Wallpaper</li>
+                    <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer" onclick="setWallpaper('gradient-dynamic')">Dynamic Gradient</li>
+                    <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer" onclick="setWallpaper('gradient-static')">Static Gradient</li>
+                    <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer" onclick="setWallpaper('pattern-1')">Dotted Pattern</li>
+                    <li class="p-2 rounded-md hover:bg-gray-700 cursor-pointer" onclick="setWallpaper('pattern-2')">Lined Pattern</li>
+                </ul>
+            </li>
+        </ul>
+    </div>
+
+    <!-- Taskbar -->
+    <div class="taskbar fixed bottom-0 left-0 w-full h-14 flex items-center justify-between px-4 z-40">
+        <!-- Start Button -->
+        <button id="start-button" class="start-button flex items-center justify-center w-12 h-12 rounded-full text-white text-3xl font-bold focus:outline-none bg-gray-700 hover:bg-gray-600 transition-colors">
+            &#x221E;
+        </button>
+        <!-- Application Icons -->
+        <div id="taskbar-icons" class="flex items-center space-x-2"></div>
+        <!-- System Tray -->
+        <div class="flex items-center space-x-4 text-white">
+            <span id="digital-clock-taskbar" class="text-sm"></span>
+        </div>
+    </div>
+
+    <!-- Application Windows Container -->
+    <div id="window-container" class="absolute inset-0"></div>
+
+    <script>
+        // === Core OS Logic ===
+        const desktop = document.getElementById('desktop');
+        const windowContainer = document.getElementById('window-container');
+        const startButton = document.getElementById('start-button');
+        const desktopContextMenu = document.getElementById('desktop-context-menu');
+        const taskbarIcons = document.getElementById('taskbar-icons');
+        const desktopIconsContainer = document.getElementById('desktop-icons-container');
+        let currentZIndex = 20;
+        let activeClockType = 'analog';
+        let accentColor = '#6366f1';
+
+        const updateAccentColor = (color) => {
+            accentColor = color;
+            document.documentElement.style.setProperty('--accent-color', accentColor);
+        };
+
+        const applicationList = [{
+            name: 'Mideos',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-blue-400"><path d="M12 12a4 4 0 1 0-4-4v.01"/><path d="M12 12a4 4 0 1 1 4 4v-.01"/><path d="M12 12a4 4 0 1 0 4 4v-.01"/><path d="M12 12a4 4 0 1 1-4-4v.01"/></svg>`,
+            content: `
+                <div class="p-4 text-gray-100 overflow-y-auto">
+                    <h2 class="text-2xl font-bold mb-4">About Mideos <span class="text-sm font-normal block mt-1">Created By Midhun</span></h2>
+                    <p class="mb-2">Mideos is a passion project by a full-stack developer who loves building creative, functional applications. This project is a testament to what's possible with modern web technologies, pushing the boundaries of what a single-file web app can do.</p>
+                    <h3 class="text-xl font-semibold mt-4 mb-2">My Projects</h3>
+                    <p class="mb-2">I am dedicated to creating projects that are not only useful but also fun to use. My work often involves combining robust backend solutions with smooth, dynamic frontend user experiences. I specialize in building full-stack applications from the ground up, handling everything from database design to user interface implementation.</p>
+                    <p class="mb-2">This includes building real-time collaboration tools, interactive games, and data-driven dashboards. Each project is an opportunity to learn and grow, ensuring the final product is both a technical success and a joy for users.</p>
+                    <h3 class="text-xl font-semibold mt-4 mb-2">Anime Watcher</h3>
+                    <p class="mb-2">In my free time, I'm an avid anime watcher. My favorite genres are sci-fi, fantasy, and slice-of-life. Anime serves as a great source of inspiration for my creative work, sparking new ideas for visual design and storytelling within my applications.</p>
+                </div>
+            `,
+        }, {
+            name: 'Settings',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-gray-400"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 8.7 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 8.7a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09z"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full p-4 bg-gray-700 text-white rounded-b-lg overflow-y-auto">
+                    <h3 class="text-xl font-semibold mb-4">Settings</h3>
+                    <div class="space-y-6">
+                        <div>
+                            <h4 class="font-bold mb-2">Theme & Appearance</h4>
+                            <div class="flex items-center space-x-4">
+                                <span>Accent Color:</span>
+                                <div class="flex space-x-2">
+                                    <button class="w-8 h-8 rounded-full bg-indigo-500 hover:ring-2 ring-offset-2 ring-indigo-500 transition-all" onclick="updateAccentColor('#6366f1')"></button>
+                                    <button class="w-8 h-8 rounded-full bg-red-500 hover:ring-2 ring-offset-2 ring-red-500 transition-all" onclick="updateAccentColor('#ef4444')"></button>
+                                    <button class="w-8 h-8 rounded-full bg-teal-500 hover:ring-2 ring-offset-2 ring-teal-500 transition-all" onclick="updateAccentColor('#14b8a6')"></button>
+                                    <button class="w-8 h-8 rounded-full bg-yellow-500 hover:ring-2 ring-offset-2 ring-yellow-500 transition-all" onclick="updateAccentColor('#eab308')"></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `,
+        }, {
+            name: 'Terminal',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-green-400"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full p-2 bg-gray-900 text-white rounded-b-lg" style="font-family: 'Roboto Mono', monospace;">
+                    <div id="terminal-output" class="flex-grow overflow-y-auto p-2 text-sm">Welcome to Mideos Terminal.<br>Type 'help' to see available commands.</div>
+                    <div class="flex items-center mt-2">
+                        <span class="text-green-400">$</span>
+                        <input type="text" id="terminal-input" class="flex-grow p-1 ml-2 bg-transparent outline-none border-b-2 border-green-400" autofocus>
+                    </div>
+                </div>
+            `
+        }, {
+            name: 'Text Editor',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-gray-400"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full bg-white text-gray-900 rounded-b-lg overflow-hidden" style="font-family: 'Roboto Mono', monospace;">
+                    <div class="flex-grow flex">
+                        <div class="w-8 text-right pr-2 text-gray-400 text-sm overflow-hidden" id="editor-line-numbers"></div>
+                        <textarea id="text-editor-area" class="flex-grow p-4 resize-none outline-none border-0 text-sm leading-6" spellcheck="false"></textarea>
+                    </div>
+                </div>
+            `
+        }, {
+            name: 'Image Viewer',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-green-500"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full p-4 bg-gray-700 rounded-b-lg">
+                    <input type="text" id="image-url-input" class="w-full p-2 rounded-md bg-gray-800 text-white mb-4 placeholder-gray-400 text-sm" placeholder="Enter image URL and press Enter">
+                    <div id="image-viewer-display" class="flex-grow flex items-center justify-center bg-gray-800 rounded-lg overflow-hidden">
+                        <span class="text-gray-400">Image will appear here</span>
+                        <img id="image-display" class="hidden object-contain max-h-full max-w-full">
+                    </div>
+                </div>
+            `,
+        }, {
+            name: 'Help',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-blue-500"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12" y2="17"/></svg>`,
+            content: `
+                <div class="p-4 text-gray-100 overflow-y-auto">
+                    <h2 class="text-2xl font-bold mb-4">Mideos OS Help</h2>
+                    <p class="mb-4">Welcome to Mideos OS! Here are some tips to get you started:</p>
+                    <div class="space-y-4">
+                        <div class="bg-gray-700 p-4 rounded-lg">
+                            <h3 class="font-bold mb-1">Window Controls</h3>
+                            <ul class="list-disc list-inside text-sm space-y-1">
+                                <li>**Drag**: Click and drag the window header to move a window.</li>
+                                <li>**Resize**: Drag the corners or edges of a window to resize it.</li>
+                                <li>**Minimize**: Click the yellow button to hide the window. It will appear on the taskbar.</li>
+                                <li>**Close**: Click the red button to close the application.</li>
+                            </ul>
+                        </div>
+                        <div class="bg-gray-700 p-4 rounded-lg">
+                            <h3 class="font-bold mb-1">Desktop & Taskbar</h3>
+                            <ul class="list-disc list-inside text-sm space-y-1">
+                                <li>**Start Menu**: Click the infinity icon in the bottom-left to see all applications.</li>
+                                <li>**Desktop Icons**: Double-click an icon to open an app.</li>
+                                <li>**Aero Peek**: Hover over an icon in the taskbar to see a preview of the window.</li>
+                                <li>**Right-Click**: Right-click the desktop to change the wallpaper and resolution.</li>
+                                <li>**Gadgets**: The clock and calendar on the right can be used to check the time and date.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            `,
+        }, {
+            name: 'My PC',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-gray-400" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
+            content: `
+                <div id="my-pc-content" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 p-4"></div>
+                <div class="p-4 text-gray-100 border-t border-gray-600 mt-4">
+                    <h4 class="font-bold text-lg mb-2">Terminal Commands</h4>
+                    <ul class="list-disc list-inside text-sm space-y-1">
+                        <li><code class="text-cyan-400">help</code>: Shows a list of all available commands.</li>
+                        <li><code class="text-cyan-400">echo &lt;text&gt;</code>: Repeats the text you type back to you.</li>
+                        <li><code class="text-cyan-400">clear</code>: Clears the terminal screen.</li>
+                        <li><code class="text-cyan-400">date</code>: Displays the current date and time.</li>
+                        <li><code class="text-cyan-400">cmatrix</code>: Activates a Matrix-style digital rain animation. Press <code class="text-cyan-400">clear</code> to stop it.</li>
+                    </ul>
+                </div>
+            `,
+        }, {
+            name: 'WordPad',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-blue-500"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="16" y2="16"/><line x1="10" y1="20" x2="14" y2="20"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full bg-white text-gray-900 rounded-b-lg">
+                    <div class="flex-shrink-0 p-2 border-b border-gray-300 flex items-center space-x-2">
+                        <button class="text-sm p-1 rounded-md bg-gray-200 hover:bg-gray-300 transition-colors" onclick="formatText('bold')"><b>B</b></button>
+                        <button class="text-sm p-1 rounded-md bg-gray-200 hover:bg-gray-300 transition-colors"><i>I</i></button>
+                        <button class="text-sm p-1 rounded-md bg-gray-200 hover:bg-gray-300 transition-colors"><u>U</u></button>
+                        <button class="text-sm p-1 rounded-md bg-green-500 text-white hover:bg-green-600 transition-colors" onclick="downloadWordpad(event)">Download</button>
+                    </div>
+                    <div contenteditable="true" class="w-full h-full p-4 text-gray-900 bg-white resize-none outline-none overflow-y-auto"></div>
+                </div>
+            `,
+        }, {
+            name: 'Paint',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-red-500" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 0 0 0 20 10 10 0 0 0 0-20zM12 22a10 10 0 0 0 10-10 10 10 0 0 0-10-10z"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full bg-gray-100 rounded-b-lg overflow-hidden">
+                    <div class="flex-shrink-0 flex flex-wrap items-center space-x-2 p-2 bg-gray-200 border-b border-gray-300">
+                        <input type="color" id="paint-color-picker" class="w-8 h-8 rounded-full cursor-pointer overflow-hidden border-2 border-gray-400 p-0">
+                        <select id="brush-size-select" class="text-sm px-2 py-1 rounded-md bg-white border border-gray-300 text-gray-900">
+                            <option value="2">2px</option>
+                            <option value="5">5px</option>
+                            <option value="10">10px</option>
+                            <option value="20">20px</option>
+                        </select>
+                        <button class="text-sm px-3 py-1 rounded-md bg-gray-300 text-gray-900 hover:bg-gray-400 transition-colors" onclick="clearCanvas(event)">Clear</button>
+                        <button class="text-sm px-3 py-1 rounded-md bg-green-500 text-white hover:bg-green-600 transition-colors" onclick="downloadPaint(event)">Download</button>
+                    </div>
+                    <canvas class="flex-grow bg-white"></canvas>
+                </div>
+            `
+        }, {
+            name: 'Calculator',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-green-500" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"/><path d="M8 8h8v2H8z"/><path d="M8 12h8v2H8z"/><path d="M8 16h8v2H8z"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full bg-gray-200 rounded-b-lg">
+                    <div id="calculator-display" class="text-gray-900 text-right p-4 text-3xl font-light rounded-t-lg bg-gray-300">0</div>
+                    <div id="calculator-grid" class="grid grid-cols-4 gap-2 p-2 bg-gray-200 flex-grow">
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">AC</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">+/-</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">%</button>
+                        <button class="calculator-btn operator-btn bg-yellow-500 text-white p-4 rounded-md shadow-sm hover:bg-yellow-600 transition-colors">/</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">7</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">8</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">9</button>
+                        <button class="calculator-btn operator-btn bg-yellow-500 text-white p-4 rounded-md shadow-sm hover:bg-yellow-600 transition-colors">*</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">4</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">5</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">6</button>
+                        <button class="calculator-btn operator-btn bg-yellow-500 text-white p-4 rounded-md shadow-sm hover:bg-yellow-600 transition-colors">-</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">1</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">2</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">3</button>
+                        <button class="calculator-btn operator-btn bg-yellow-500 text-white p-4 rounded-md shadow-sm hover:bg-yellow-600 transition-colors">+</button>
+                        <button class="calculator-btn col-span-2 bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">0</button>
+                        <button class="calculator-btn bg-gray-100 p-4 rounded-md shadow-sm hover:bg-gray-300 transition-colors">.</button>
+                        <button class="calculator-btn operator-btn bg-yellow-500 text-white p-4 rounded-md shadow-sm hover:bg-yellow-600 transition-colors">=</button>
+                    </div>
+                </div>
+            `
+        }, {
+            name: 'Sticky Notes',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-yellow-500"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="12" y1="12" x2="12" y2="12"/><line x1="8" y1="8" x2="8" y2="8"/><line x1="16" y1="8" x2="16" y2="8"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full p-4 bg-yellow-200 text-gray-900 rounded-b-lg">
+                    <div id="sticky-notes-container" class="space-y-4 overflow-y-auto flex-grow p-2"></div>
+                    <div class="mt-4 flex space-x-2">
+                        <input type="text" id="new-note-input" class="flex-grow p-2 rounded-md border border-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Enter new note...">
+                        <button id="add-note-btn" class="bg-blue-500 text-white px-4 py-2 rounded-md hover:bg-blue-600 transition-colors">Add Note</button>
+                    </div>
+                </div>
+            `
+        }, {
+            name: 'Web Browser',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-blue-400"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full rounded-b-lg overflow-hidden">
+                    <div class="flex-shrink-0 flex items-center p-2 bg-gray-700 space-x-2">
+                        <input type="text" id="browser-url-input" class="flex-grow p-1 rounded-md bg-gray-600 text-white placeholder-gray-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Enter URL and press Enter">
+                        <button id="browser-go-btn" class="bg-blue-500 text-white px-3 py-1 rounded-md hover:bg-blue-600 transition-colors text-sm">Go</button>
+                    </div>
+                    <iframe id="browser-iframe" class="flex-grow w-full h-full border-0"></iframe>
+                </div>
+            `,
+        }, {
+            name: 'Media Player',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-purple-500"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><path d="M10 8l5 4-5 4V8z"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full rounded-b-lg overflow-hidden p-4 bg-gray-700">
+                    <input type="text" id="media-url-input" class="p-2 w-full rounded-md bg-gray-800 text-white placeholder-gray-400 text-sm mb-4" placeholder="Enter media URL (e.g., MP4, MP3)">
+                    <video id="video-player" controls class="w-full flex-grow mb-4"></video>
+                    <audio id="audio-player" controls class="w-full mb-4 hidden"></audio>
+                    <div class="flex-shrink-0 flex items-center justify-center space-x-4">
+                        <button id="play-pause-btn" class="bg-blue-500 text-white p-2 rounded-full hover:bg-blue-600 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 9-14 9V3z"/></svg>
+                        </button>
+                    </div>
+                </div>
+            `,
+        }, {
+            name: 'Music Player',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-pink-500"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full p-4 bg-gray-700 rounded-b-lg">
+                    <h3 class="text-xl font-semibold mb-4">Mideos Mix</h3>
+                    <div id="music-list" class="flex-grow overflow-y-auto mb-4 space-y-2"></div>
+                    <audio id="music-audio-player" controls class="w-full"></audio>
+                </div>
+            `,
+        }, {
+            name: 'File Explorer',
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-8 h-8 text-yellow-600"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+            content: `
+                <div class="flex flex-col h-full w-full bg-gray-700 rounded-b-lg">
+                    <div class="p-2 border-b border-gray-600">
+                        <span id="file-explorer-path" class="text-sm font-semibold">C:\\</span>
+                    </div>
+                    <div id="file-explorer-content" class="flex-grow p-4 overflow-y-auto"></div>
+                </div>
+            `,
+        }];
+
+        // Array to store active windows
+        let windows = [];
+
+        // Function to create and manage a new window
+        const createAndOpenWindow = (appName, appContent) => {
+            currentZIndex++;
+            const windowEl = document.createElement('div');
+            windowEl.className = 'window absolute border border-gray-700 text-white';
+            windowEl.style.zIndex = currentZIndex;
+            windowEl.innerHTML = `
+                <div class="window-header flex items-center justify-between p-2 bg-gray-700 rounded-t-lg border-b border-gray-600">
+                    <span class="text-sm font-semibold">${appName}</span>
+                    <div class="flex space-x-1">
+                        <button class="w-4 h-4 rounded-full bg-yellow-500 hover:bg-yellow-600 transition-colors" onclick="minimizeWindow(event)"></button>
+                        <button class="w-4 h-4 rounded-full bg-red-500 hover:bg-red-600 transition-colors" onclick="closeWindow(event)"></button>
+                    </div>
+                </div>
+                <div class="window-content flex-grow overflow-auto">
+                    ${appContent}
+                </div>
+            `;
+            windowEl.style.top = `${Math.random() * (window.innerHeight - 400) + 100}px`;
+            windowEl.style.left = `${Math.random() * (window.innerWidth - 600) + 200}px`;
+            windowEl.addEventListener('mousedown', () => {
+                currentZIndex++;
+                windowEl.style.zIndex = currentZIndex;
+            });
+
+            // Make window draggable
+            let isDragging = false;
+            let initialX, initialY, initialLeft, initialTop;
+            const header = windowEl.querySelector('.window-header');
+
+            header.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                initialX = e.clientX;
+                initialY = e.clientY;
+                initialLeft = windowEl.offsetLeft;
+                initialTop = windowEl.offsetTop;
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - initialX;
+                const dy = e.clientY - initialY;
+                windowEl.style.left = `${initialLeft + dx}px`;
+                windowEl.style.top = `${initialTop + dy}px`;
+            });
+
+            document.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+
+            windowContainer.appendChild(windowEl);
+            windows.push({
+                element: windowEl,
+                name: appName,
+                isMinimized: false
+            });
+            updateTaskbar();
+            initializeApp(appName, windowEl);
+        };
+
+        const initializeApp = (appName, windowEl) => {
+            switch (appName) {
+                case 'WordPad':
+                    initializeWordpad(windowEl);
+                    break;
+                case 'Paint':
+                    initializePaint(windowEl);
+                    break;
+                case 'Calculator':
+                    initializeCalculator(windowEl);
+                    break;
+                case 'Sticky Notes':
+                    initializeStickyNotes(windowEl);
+                    break;
+                case 'My PC':
+                    initializeMyPC(windowEl);
+                    break;
+                case 'Web Browser':
+                    initializeWebBrowser(windowEl);
+                    break;
+                case 'Media Player':
+                    initializeMediaPlayer(windowEl);
+                    break;
+                case 'File Explorer':
+                    initializeFileExplorer(windowEl);
+                    break;
+                case 'Music Player':
+                    initializeMusicPlayer(windowEl);
+                    break;
+                case 'Settings':
+                    initializeSettings(windowEl);
+                    break;
+                case 'Terminal':
+                    initializeTerminal(windowEl);
+                    break;
+                case 'Text Editor':
+                    initializeTextEditor(windowEl);
+                    break;
+                case 'Image Viewer':
+                    initializeImageViewer(windowEl);
+                    break;
+                case 'Mideos':
+                case 'Help':
+                    break;
+            }
+        };
+
+        const closeWindow = (e) => {
+            const windowEl = e.target.closest('.window');
+            windowEl.remove();
+            windows = windows.filter(win => win.element !== windowEl);
+            updateTaskbar();
+        };
+
+        const minimizeWindow = (e) => {
+            const windowEl = e.target.closest('.window');
+            windowEl.style.display = 'none';
+            const windowData = windows.find(win => win.element === windowEl);
+            if (windowData) {
+                windowData.isMinimized = true;
+                updateTaskbar();
+            }
+        };
+
+        const updateTaskbar = () => {
+            taskbarIcons.innerHTML = '';
+            windows.forEach(win => {
+                const appInfo = applicationList.find(app => app.name === win.name);
+                if (appInfo) {
+                    const taskbarIcon = document.createElement('button');
+                    taskbarIcon.className = `p-2 rounded-md hover:bg-gray-700 transition-colors flex items-center space-x-2 relative ${win.isMinimized ? 'opacity-50' : ''}`;
+                    taskbarIcon.innerHTML = `${appInfo.icon}<span class="text-sm">${appInfo.name}</span>`;
+                    taskbarIcon.title = appInfo.name;
+                    taskbarIcon.onclick = () => {
+                        win.isMinimized = false;
+                        win.element.style.display = 'flex';
+                        currentZIndex++;
+                        win.element.style.zIndex = currentZIndex;
+                        updateTaskbar();
+                    };
+                    
+                    const preview = document.createElement('div');
+                    preview.className = 'window-preview hidden';
+                    taskbarIcon.appendChild(preview);
+
+                    taskbarIcon.addEventListener('mouseenter', () => {
+                        const winRect = win.element.getBoundingClientRect();
+                        const scale = 0.2;
+                        preview.style.width = `${winRect.width}px`;
+                        preview.style.height = `${winRect.height}px`;
+                        preview.innerHTML = `<div class="p-2">${win.element.querySelector('.window-content').innerHTML}</div>`;
+                        
+                        preview.style.transform = `scale(${scale})`;
+                        preview.style.transformOrigin = 'bottom';
+
+                        preview.classList.remove('hidden');
+                        preview.style.left = `${(taskbarIcon.offsetWidth / 2) - (winRect.width * scale / 2)}px`;
+                    });
+
+                    taskbarIcon.addEventListener('mouseleave', () => {
+                        preview.classList.add('hidden');
+                    });
+
+                    taskbarIcons.appendChild(taskbarIcon);
+                }
+            });
+        };
+
+        const createDesktopIcons = () => {
+            desktopIconsContainer.innerHTML = '';
+            applicationList.forEach(app => {
+                const iconDiv = document.createElement('div');
+                iconDiv.className = 'desktop-icon';
+                iconDiv.innerHTML = `${app.icon} <span class="text-xs mt-1">${app.name}</span>`;
+                iconDiv.onclick = () => createAndOpenWindow(app.name, app.content);
+                desktopIconsContainer.appendChild(iconDiv);
+            });
+        };
+
+        const refreshDesktop = () => {
+            document.body.style.opacity = '0.8';
+            setTimeout(() => {
+                document.body.style.opacity = '1';
+            }, 100);
+        };
+
+        const setResolution = (res) => {
+            const [width, height] = res.split('x');
+            alert('Screen resolution changed to ' + width + 'x' + height + '. This is a simulated change.');
+        };
+
+        const setWallpaper = (type) => {
+            const wallpapers = document.querySelectorAll('#wallpaper-canvas, #wallpaper-live-gradient, #wallpaper-static-gradient, #wallpaper-pattern-1, #wallpaper-pattern-2');
+            wallpapers.forEach(wp => wp.style.opacity = 0);
+            setTimeout(() => {
+                wallpapers.forEach(wp => wp.classList.add('hidden'));
+                const newWallpaper = document.getElementById(`wallpaper-${type}`);
+                if (newWallpaper) {
+                    newWallpaper.classList.remove('hidden');
+                    newWallpaper.style.opacity = 1;
+                    if (type === 'live') {
+                        initLiveWallpaper();
+                    }
+                }
+            }, 500);
+        };
+
+        // === Wallpaper Manager ===
+        const initLiveWallpaper = () => {
+            const canvas = document.getElementById('wallpaper-canvas');
+            const ctx = canvas.getContext('2d');
+            let particles = [];
+            let particleCount = 100;
+            const colors = ['#f43f5e', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#06b6d4', '#10b981', '#fbbf24', '#f97316'];
+            let hue = 0;
+
+            const resizeCanvas = () => {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            };
+
+            class Particle {
+                constructor() {
+                    this.x = Math.random() * canvas.width;
+                    this.y = Math.random() * canvas.height;
+                    this.size = Math.random() * 2 + 1;
+                    this.speedX = Math.random() * 0.5 - 0.25;
+                    this.speedY = Math.random() * 0.5 - 0.25;
+                    this.color = colors[Math.floor(Math.random() * colors.length)];
+                }
+                update() {
+                    this.x += this.speedX;
+                    this.y += this.speedY;
+
+                    if (this.size > 0.2) this.size -= 0.01;
+                    if (this.x < 0 || this.x > canvas.width) this.speedX *= -1;
+                    if (this.y < 0 || this.y > canvas.height) this.speedY *= -1;
+                }
+                draw() {
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            const createParticles = () => {
+                particles = [];
+                for (let i = 0; i < particleCount; i++) {
+                    particles.push(new Particle());
+                }
+            };
+
+            const animateWallpaper = () => {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                hue = (hue + 0.1) % 360;
+                particles.forEach(p => {
+                    p.update();
+                    p.draw();
+                });
+                requestAnimationFrame(animateWallpaper);
+            };
+
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+            createParticles();
+            animateWallpaper();
+        };
+
+        // === Desktop Interactions ===
+        desktop.addEventListener('contextmenu', (e) => {
+            if (e.target.tagName === 'BODY' || e.target.id === 'window-container' || e.target.id === 'gadgets' || e.target.closest('.window') === null) {
+                e.preventDefault();
+                desktopContextMenu.style.left = `${e.clientX}px`;
+                desktopContextMenu.style.top = `${e.clientY}px`;
+                desktopContextMenu.classList.add('show');
+            }
+        });
+
+        desktop.addEventListener('click', (e) => {
+            if (desktopContextMenu.classList.contains('show') && !desktopContextMenu.contains(e.target)) {
+                desktopContextMenu.classList.remove('show');
+            }
+        });
+
+        desktop.addEventListener('dblclick', (e) => {
+            if (e.target.id === 'desktop' || e.target.id === 'window-container' || e.target.closest('.window') === null) {
+                refreshDesktop();
+            }
+        });
+
+        // === Start Menu ===
+        startButton.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const menu = document.createElement('div');
+            menu.className = 'absolute bottom-14 left-4 bg-gray-800 rounded-lg shadow-lg p-2 text-white z-50 border border-gray-700';
+            applicationList.forEach(app => {
+                const appIcon = document.createElement('button');
+                appIcon.className = 'w-full flex items-center space-x-2 p-2 rounded-md hover:bg-gray-700 transition-colors';
+                appIcon.innerHTML = `${app.icon}<span>${app.name}</span>`;
+                appIcon.onclick = () => {
+                    createAndOpenWindow(app.name, app.content);
+                    menu.remove();
+                };
+                menu.appendChild(appIcon);
+            });
+            document.body.appendChild(menu);
+            document.addEventListener('click', (e) => {
+                if (!menu.contains(e.target) && e.target !== startButton) {
+                    menu.remove();
+                }
+            }, {
+                once: true
+            });
+        });
+
+        // === Gadget Logic ===
+        const updateClocks = () => {
+            const now = new Date();
+            const hours = now.getHours();
+            const minutes = now.getMinutes();
+            const seconds = now.getSeconds();
+
+            const digitalClock = document.getElementById('digital-clock');
+            const digitalClockTaskbar = document.getElementById('digital-clock-taskbar');
+            const pad = (num) => num < 10 ? '0' + num : num;
+            digitalClock.textContent = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+            digitalClockTaskbar.textContent = `${pad(hours)}:${pad(minutes)}`;
+
+            const canvas = document.getElementById('analog-clock-canvas');
+            if (canvas.classList.contains('hidden')) return;
+
+            const ctx = canvas.getContext('2d');
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = Math.min(centerX, centerY) * 0.9;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.fill();
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const drawHand = (angle, length, width, color) => {
+                ctx.beginPath();
+                ctx.lineWidth = width;
+                ctx.strokeStyle = color;
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(centerX + length * Math.cos(angle), centerY + length * Math.sin(angle));
+                ctx.stroke();
+            };
+
+            const hourAngle = (hours % 12 + minutes / 60) * (Math.PI / 6) - Math.PI / 2;
+            const minuteAngle = (minutes + seconds / 60) * (Math.PI / 30) - Math.PI / 2;
+            const secondAngle = seconds * (Math.PI / 30) - Math.PI / 2;
+
+            drawHand(hourAngle, radius * 0.5, 6, 'white');
+            drawHand(minuteAngle, radius * 0.8, 4, 'white');
+            drawHand(secondAngle, radius * 0.9, 2, 'red');
+
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 4, 0, 2 * Math.PI);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+        };
+
+        const toggleClock = () => {
+            const analog = document.getElementById('analog-clock-canvas');
+            const digital = document.getElementById('digital-clock');
+            if (activeClockType === 'digital') {
+                digital.classList.add('hidden');
+                analog.classList.remove('hidden');
+                activeClockType = 'analog';
+            } else {
+                analog.classList.add('hidden');
+                digital.classList.remove('hidden');
+                activeClockType = 'digital';
+            }
+        };
+
+        const updateCalendar = () => {
+            const now = new Date();
+            const month = now.toLocaleString('default', {
+                month: 'long'
+            });
+            const year = now.getFullYear();
+            const today = now.getDate();
+
+            document.getElementById('calendar-month').textContent = month;
+            document.getElementById('calendar-year').textContent = year;
+            const calendarGrid = document.getElementById('calendar-grid');
+            calendarGrid.innerHTML = '';
+
+            const daysInMonth = new Date(year, now.getMonth() + 1, 0).getDate();
+            const firstDay = new Date(year, now.getMonth(), 1).getDay();
+
+            ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach(day => {
+                const dayEl = document.createElement('div');
+                dayEl.textContent = day;
+                dayEl.classList.add('font-bold');
+                calendarGrid.appendChild(dayEl);
+            });
+
+            for (let i = 0; i < firstDay; i++) {
+                calendarGrid.appendChild(document.createElement('div'));
+            }
+
+            for (let i = 1; i <= daysInMonth; i++) {
+                const dayEl = document.createElement('div');
+                dayEl.textContent = i;
+                if (i === today) {
+                    dayEl.classList.add('bg-blue-600', 'rounded-full', 'text-white', 'p-1', 'w-8', 'h-8', 'flex', 'items-center', 'justify-center');
+                }
+                calendarGrid.appendChild(dayEl);
+            }
+        };
+
+        // === Application Specific Logic ===
+        const initializeWordpad = (windowEl) => {
+            const contentDiv = windowEl.querySelector('[contenteditable]');
+            contentDiv.focus();
+        };
+
+        const formatText = (command) => {
+            document.execCommand(command, false, null);
+        };
+
+        const downloadWordpad = (event) => {
+            const content = event.target.closest('.window').querySelector('[contenteditable]').innerText;
+            const blob = new Blob([content], {
+                type: 'text/plain'
+            });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'document.txt';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        };
+        
+        const initializeMyPC = (windowEl) => {
+            const container = windowEl.querySelector('#my-pc-content');
+            container.innerHTML = '';
+            applicationList.forEach(app => {
+                const iconDiv = document.createElement('div');
+                iconDiv.className = 'flex flex-col items-center p-2 rounded-lg cursor-pointer hover:bg-gray-700 transition-colors';
+                iconDiv.innerHTML = `${app.icon} <span class="text-xs mt-1 text-center">${app.name}</span>`;
+                iconDiv.onclick = () => createAndOpenWindow(app.name, app.content);
+                container.appendChild(iconDiv);
+            });
+        };
+
+        const initializePaint = (windowEl) => {
+            const canvas = windowEl.querySelector('canvas');
+            const colorPicker = windowEl.querySelector('#paint-color-picker');
+            const brushSizeSelect = windowEl.querySelector('#brush-size-select');
+            const ctx = canvas.getContext('2d');
+            let isDrawing = false;
+            let lastX = 0,
+                lastY = 0;
+
+            const resizeCanvas = () => {
+                canvas.width = canvas.parentElement.clientWidth;
+                canvas.height = canvas.parentElement.clientHeight - 40;
+            };
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+
+            const draw = (e) => {
+                if (!isDrawing) return;
+                ctx.beginPath();
+                ctx.moveTo(lastX, lastY);
+                ctx.lineTo(e.offsetX, e.offsetY);
+                ctx.strokeStyle = colorPicker.value;
+                ctx.lineWidth = brushSizeSelect.value;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+                [lastX, lastY] = [e.offsetX, e.offsetY];
+            };
+
+            canvas.addEventListener('mousedown', (e) => {
+                isDrawing = true;
+                [lastX, lastY] = [e.offsetX, e.offsetY];
+            });
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', () => isDrawing = false);
+            canvas.addEventListener('mouseout', () => isDrawing = false);
+        };
+
+        const clearCanvas = (e) => {
+            const canvas = e.target.closest('.window').querySelector('canvas');
+            canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+        };
+
+        const downloadPaint = (event) => {
+            const canvas = event.target.closest('.window').querySelector('canvas');
+            const url = canvas.toDataURL('image/png');
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'drawing.png';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        };
+
+        const initializeCalculator = (windowEl) => {
+            const display = windowEl.querySelector('#calculator-display');
+            const buttons = windowEl.querySelectorAll('.calculator-btn');
+            let currentInput = '';
+            let firstOperand = null;
+            let operator = null;
+            let waitingForSecondOperand = false;
+
+            const handleInput = (value) => {
+                if (value === '.') {
+                    if (currentInput.includes('.')) return;
+                    currentInput += '.';
+                } else if (value.match(/[0-9]/)) {
+                    if (currentInput === '0' || waitingForSecondOperand) {
+                        currentInput = value;
+                        waitingForSecondOperand = false;
+                    } else {
+                        currentInput += value;
+                    }
+                } else if (value.match(/[\+\-\*\/]/)) {
+                    if (operator && waitingForSecondOperand) {
+                        operator = value;
+                        return;
+                    }
+                    if (firstOperand === null) {
+                        firstOperand = parseFloat(currentInput);
+                    } else if (operator) {
+                        const result = operate(firstOperand, parseFloat(currentInput), operator);
+                        currentInput = String(result);
+                        firstOperand = result;
+                    }
+                    waitingForSecondOperand = true;
+                    operator = value;
+                } else if (value === '=') {
+                    if (firstOperand === null || operator === null || waitingForSecondOperand) return;
+                    const result = operate(firstOperand, parseFloat(currentInput), operator);
+                    currentInput = String(result);
+                    firstOperand = null;
+                    operator = null;
+                    waitingForSecondOperand = true;
+                } else if (value === 'AC') {
+                    currentInput = '0';
+                    firstOperand = null;
+                    operator = null;
+                    waitingForSecondOperand = false;
+                } else if (value === '+/-') {
+                    currentInput = String(parseFloat(currentInput) * -1);
+                } else if (value === '%') {
+                    currentInput = String(parseFloat(currentInput) / 100);
+                }
+                updateDisplay();
+            };
+
+            const operate = (a, b, op) => {
+                switch (op) {
+                    case '+':
+                        return a + b;
+                    case '-':
+                        return a - b;
+                    case '*':
+                        return a * b;
+                    case '/':
+                        return a / b;
+                    default:
+                        return b;
+                }
+            };
+
+            const updateDisplay = () => {
+                display.textContent = currentInput || '0';
+            };
+
+            buttons.forEach(button => {
+                button.addEventListener('click', (e) => {
+                    handleInput(e.target.textContent.trim());
+                });
+            });
+        };
+
+        const initializeStickyNotes = (windowEl) => {
+            const noteInput = windowEl.querySelector('#new-note-input');
+            const addNoteBtn = windowEl.querySelector('#add-note-btn');
+            const notesContainer = windowEl.querySelector('#sticky-notes-container');
+            const STORAGE_KEY = 'mideos-sticky-notes';
+
+            const saveNotes = () => {
+                const notes = Array.from(notesContainer.querySelectorAll('textarea')).map(textarea => textarea.value);
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+            };
+
+            const loadNotes = () => {
+                try {
+                    const notes = JSON.parse(localStorage.getItem(STORAGE_KEY));
+                    if (notes) {
+                        notes.forEach(noteText => createNoteElement(noteText));
+                    }
+                } catch (e) {
+                    console.error("Failed to load sticky notes from localStorage.");
+                }
+            };
+
+            const createNoteElement = (text = '') => {
+                const note = document.createElement('div');
+                note.className = 'bg-yellow-100 p-2 rounded-md shadow-md';
+                note.innerHTML = `
+                    <textarea class="w-full bg-transparent resize-none outline-none text-gray-900" rows="4">${text}</textarea>
+                    <div class="flex justify-end mt-2">
+                        <button class="text-xs text-red-500 hover:text-red-700 transition-colors" onclick="this.closest('.bg-yellow-100').remove(); saveNotes();">Delete</button>
+                    </div>
+                `;
+                notesContainer.appendChild(note);
+                note.querySelector('textarea').addEventListener('input', saveNotes);
+            };
+
+            addNoteBtn.addEventListener('click', () => {
+                const text = noteInput.value.trim();
+                if (text) {
+                    createNoteElement(text);
+                    noteInput.value = '';
+                    saveNotes();
+                }
+            });
+            
+            loadNotes();
+        };
+        
+        const initializeWebBrowser = (windowEl) => {
+            const urlInput = windowEl.querySelector('#browser-url-input');
+            const goBtn = windowEl.querySelector('#browser-go-btn');
+            const iframe = windowEl.querySelector('#browser-iframe');
+
+            const loadUrl = () => {
+                let url = urlInput.value;
+                if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                    url = 'https://' + url;
+                }
+                iframe.src = url;
+            };
+
+            urlInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    loadUrl();
+                }
+            });
+            goBtn.addEventListener('click', loadUrl);
+
+            iframe.src = 'https://www.google.com/search?q=Mideos+OS';
+            urlInput.value = 'google.com';
+        };
+
+        const initializeMediaPlayer = (windowEl) => {
+            const urlInput = windowEl.querySelector('#media-url-input');
+            const videoPlayer = windowEl.querySelector('#video-player');
+            const audioPlayer = windowEl.querySelector('#audio-player');
+            const playPauseBtn = windowEl.querySelector('#play-pause-btn');
+            
+            let isPlaying = false;
+            let isVideo = true;
+
+            const updatePlayer = () => {
+                const url = urlInput.value;
+                if (url.match(/\.(mp4|webm|ogv)$/i)) {
+                    videoPlayer.src = url;
+                    videoPlayer.classList.remove('hidden');
+                    audioPlayer.classList.add('hidden');
+                    videoPlayer.load();
+                    isVideo = true;
+                } else if (url.match(/\.(mp3|ogg|wav)$/i)) {
+                    audioPlayer.src = url;
+                    audioPlayer.classList.remove('hidden');
+                    videoPlayer.classList.add('hidden');
+                    audioPlayer.load();
+                    isVideo = false;
+                }
+            };
+            
+            urlInput.addEventListener('change', updatePlayer);
+            videoPlayer.addEventListener('play', () => isPlaying = true);
+            videoPlayer.addEventListener('pause', () => isPlaying = false);
+            audioPlayer.addEventListener('play', () => isPlaying = true);
+            audioPlayer.addEventListener('pause', () => isPlaying = false);
+
+            playPauseBtn.onclick = () => {
+                if (isVideo) {
+                    if (videoPlayer.paused) {
+                        videoPlayer.play();
+                    } else {
+                        videoPlayer.pause();
+                    }
+                } else {
+                    if (audioPlayer.paused) {
+                        audioPlayer.play();
+                    } else {
+                        audioPlayer.pause();
+                    }
+                }
+            };
+        };
+
+        const initializeFileExplorer = (windowEl) => {
+            const container = windowEl.querySelector('#file-explorer-content');
+            const pathDisplay = windowEl.querySelector('#file-explorer-path');
+            const fileSystem = {
+                'My_PC': {
+                    isDir: true,
+                    content: {
+                        'Documents': {
+                            isDir: true,
+                            content: {
+                                'My_Notes.txt': 'WordPad',
+                                'Report.doc': 'WordPad',
+                            }
+                        },
+                        'Pictures': {
+                            isDir: true,
+                            content: {
+                                'Nature.png': 'Image Viewer',
+                                'Abstract.jpg': 'Image Viewer'
+                            }
+                        },
+                        'Music': {
+                            isDir: true,
+                            content: {
+                                'Playlist.m3u': 'Music Player'
+                            }
+                        },
+                        'Projects': {
+                            isDir: true,
+                            content: {
+                                'Terminal_Code.js': 'Text Editor',
+                                'README.md': 'Text Editor'
+                            }
+                        }
+                    }
+                },
+                'Trash': {
+                    isDir: true,
+                    content: {}
+                }
+            };
+
+            let currentPath = ['My_PC'];
+
+            const renderDirectory = () => {
+                container.innerHTML = '';
+                pathDisplay.textContent = 'C:\\' + currentPath.join('\\');
+                const currentDir = currentPath.reduce((acc, curr) => acc.content[curr], {
+                    content: fileSystem
+                });
+
+                // Back button
+                if (currentPath.length > 1) {
+                    const backBtn = document.createElement('div');
+                    backBtn.className = 'flex items-center space-x-2 p-2 rounded-md hover:bg-gray-600 cursor-pointer';
+                    backBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-400"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg> <span class="text-sm">...</span>`;
+                    backBtn.onclick = () => {
+                        currentPath.pop();
+                        renderDirectory();
+                    };
+                    container.appendChild(backBtn);
+                }
+
+                for (const item in currentDir.content) {
+                    const entry = currentDir.content[item];
+                    const icon = entry.isDir ?
+                        `<svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-yellow-500" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>` :
+                        item.endsWith('.txt') || item.endsWith('.doc') || item.endsWith('.md') ?
+                        `<svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-gray-400" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>` :
+                        item.endsWith('.png') || item.endsWith('.jpg') ?
+                        `<svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-purple-400" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>` :
+                        `<svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-blue-400" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>`;
+
+                    const itemEl = document.createElement('div');
+                    itemEl.className = 'flex items-center space-x-2 p-2 rounded-md hover:bg-gray-600 cursor-pointer';
+                    itemEl.innerHTML = `${icon}<span class="text-sm">${item}</span>`;
+                    
+                    itemEl.onclick = () => {
+                        if (entry.isDir) {
+                            currentPath.push(item);
+                            renderDirectory();
+                        } else {
+                            const appName = entry;
+                            const app = applicationList.find(a => a.name === appName);
+                            if (app) {
+                                createAndOpenWindow(app.name, app.content);
+                            }
+                        }
+                    };
+                    container.appendChild(itemEl);
+                }
+            };
+            renderDirectory();
+        };
+
+        const initializeMusicPlayer = (windowEl) => {
+            const audioPlayer = windowEl.querySelector('#music-audio-player');
+            const musicListContainer = windowEl.querySelector('#music-list');
+
+            const playlist = [
+                { title: 'Relaxing Track', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3' },
+                { title: 'Uplifting Beat', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3' },
+                { title: 'Chill Vibes', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3' }
+            ];
+
+            playlist.forEach(song => {
+                const songItem = document.createElement('div');
+                songItem.className = 'flex items-center space-x-2 p-2 rounded-md cursor-pointer hover:bg-gray-600 transition-colors';
+                songItem.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5v14l6-14z"/><circle cx="8" cy="18" r="3"/></svg> <span class="text-sm">${song.title}</span>`;
+                songItem.onclick = () => {
+                    audioPlayer.src = song.url;
+                    audioPlayer.play();
+                };
+                musicListContainer.appendChild(songItem);
+            });
+        };
+        
+        const initializeSettings = (windowEl) => {
+            const colorButtons = windowEl.querySelectorAll('[onclick^="updateAccentColor"]');
+            colorButtons.forEach(btn => {
+                btn.onclick = () => {
+                    const color = btn.style.backgroundColor;
+                    const hexColor = rgbToHex(color);
+                    updateAccentColor(hexColor);
+                    btn.classList.add('ring-2');
+                    setTimeout(() => btn.classList.remove('ring-2'), 500);
+                };
+            });
+        };
+
+        const rgbToHex = (rgb) => {
+            const result = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/.exec(rgb);
+            if (!result) return rgb;
+            const hex = (x) => ("0" + parseInt(x).toString(16)).slice(-2);
+            return "#" + hex(result[1]) + hex(result[2]) + hex(result[3]);
+        };
+
+        const initializeTerminal = (windowEl) => {
+            const output = windowEl.querySelector('#terminal-output');
+            const input = windowEl.querySelector('#terminal-input');
+            let animationFrameId = null;
+
+            const commands = {
+                'help': () => {
+                    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                    output.innerHTML = '';
+                    output.innerHTML += `Welcome to Mideos Terminal.
+<br>Available commands:
+<br>- <code class="text-cyan-400">help</code> : Show available commands
+<br>- <code class="text-cyan-400">echo [text]</code> : Display a line of text
+<br>- <code class="text-cyan-400">clear</code> : Clear the terminal screen
+<br>- <code class="text-cyan-400">date</code> : Display the current date and time
+<br>- <code class="text-cyan-400">cmatrix</code> : Activate a Matrix-style digital rain animation.
+<br>Type a command to continue.`;
+                },
+                'echo': (args) => {
+                    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                    return args.join(' ');
+                },
+                'clear': () => {
+                    if (animationFrameId) {
+                        cancelAnimationFrame(animationFrameId);
+                        animationFrameId = null;
+                    }
+                    output.innerHTML = 'Welcome to Mideos Terminal.<br>Type \'help\' to see available commands.';
+                },
+                'date': () => {
+                    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                    return new Date().toLocaleString();
+                },
+                'cmatrix': () => {
+                    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                    output.innerHTML = '';
+                    
+                    const canvas = document.createElement('canvas');
+                    canvas.style.position = 'absolute';
+                    canvas.style.top = '0';
+                    canvas.style.left = '0';
+                    canvas.width = output.clientWidth;
+                    canvas.height = output.clientHeight;
+                    output.appendChild(canvas);
+
+                    const ctx = canvas.getContext('2d');
+                    ctx.font = '15px Roboto Mono';
+                    const columns = canvas.width / 15;
+                    const drops = Array(Math.floor(columns)).fill(1);
+                    const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890@#$%^&*()_+-=[]{}|;:,.<>/?";
+
+                    const draw = () => {
+                        ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        ctx.fillStyle = '#0f0';
+                        for (let i = 0; i < drops.length; i++) {
+                            const text = chars[Math.floor(Math.random() * chars.length)];
+                            ctx.fillText(text, i * 15, drops[i] * 15);
+                            if (drops[i] * 15 > canvas.height && Math.random() > 0.975) {
+                                drops[i] = 0;
+                            }
+                            drops[i]++;
+                        }
+                        animationFrameId = requestAnimationFrame(draw);
+                    };
+                    draw();
+                }
+            };
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const command = input.value.trim();
+                    if (!command) return;
+
+                    if (!animationFrameId || command.toLowerCase() === 'clear') {
+                        const [cmd, ...args] = command.split(' ');
+                        const handler = commands[cmd.toLowerCase()];
+                        if (handler) {
+                            const result = handler(args);
+                            if (result !== undefined) {
+                                output.innerHTML += `<br><span class="text-green-400">$</span> ${command}<br>${result}`;
+                            }
+                        } else {
+                            output.innerHTML += `<br><span class="text-green-400">$</span> ${command}<br>Command not found: ${cmd}`;
+                        }
+                    } else if (animationFrameId) {
+                         // If cmatrix is running, only 'clear' command works
+                         const [cmd, ...args] = command.split(' ');
+                         if(cmd.toLowerCase() === 'clear'){
+                            commands.clear();
+                         }
+                    }
+                    output.scrollTop = output.scrollHeight;
+                    input.value = '';
+                }
+            });
+        };
+
+        const initializeTextEditor = (windowEl) => {
+            const textarea = windowEl.querySelector('#text-editor-area');
+            const lineNumbers = windowEl.querySelector('#editor-line-numbers');
+
+            const updateLineNumbers = () => {
+                const lines = textarea.value.split('\n');
+                lineNumbers.innerHTML = lines.map((_, i) => `<div>${i + 1}</div>`).join('');
+            };
+
+            textarea.addEventListener('input', updateLineNumbers);
+            textarea.addEventListener('scroll', () => {
+                lineNumbers.scrollTop = textarea.scrollTop;
+            });
+            updateLineNumbers();
+        };
+
+        const initializeImageViewer = (windowEl) => {
+            const urlInput = windowEl.querySelector('#image-url-input');
+            const display = windowEl.querySelector('#image-viewer-display');
+            const image = windowEl.querySelector('#image-display');
+
+            const loadImage = () => {
+                const url = urlInput.value;
+                if (!url) return;
+                image.src = url;
+                display.classList.remove('justify-center');
+                image.classList.remove('hidden');
+                image.onerror = () => {
+                    image.classList.add('hidden');
+                    display.classList.add('justify-center');
+                    display.innerHTML = `<span class="text-gray-400">Failed to load image.</span>`;
+                };
+            };
+            urlInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    loadImage();
+                }
+            });
+        };
+
+        // Initial setup on window load
+        window.onload = () => {
+            setWallpaper('live');
+            setInterval(updateClocks, 1000);
+            updateCalendar();
+            createDesktopIcons();
+        };
+    </script>
+</body>
+
+</html>
